@@ -11,3 +11,4 @@ langchain-qdrant
 tavily-python
 python-dotenv
 pandas
+markdown-it-py

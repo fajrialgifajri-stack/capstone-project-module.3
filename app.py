@@ -10,6 +10,15 @@ import uuid
 from langchain_core.messages import HumanMessage, AIMessage
 from agents import run_agent
 import time
+import html
+from markdown_it import MarkdownIt
+
+# Renderer markdown CommonMark; HTML mentah dari teks otomatis di-escape (html=False)
+_md = MarkdownIt("commonmark", {"breaks": True, "html": False}).enable("table")
+
+def md_to_html(text: str) -> str:
+    """Ubah markdown jawaban bot jadi HTML (bold, list, link) untuk dimasukkan ke bubble."""
+    return _md.render(text).replace("\n", "")
 
 def fake_streaming(text):
     for word in text.split(" "):
@@ -23,7 +32,7 @@ st.set_page_config(
     page_title="CineBot",
     page_icon="🎬",
     layout="centered",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"
 )
 
 # ─────────────────────────────────────────────
@@ -39,7 +48,11 @@ html, body, [class*="css"] {
 }
 
 /* Hide default streamlit elements */
-#MainMenu, footer, header { visibility: hidden; }
+#MainMenu, footer, [data-testid="stMainMenu"],
+[data-testid="stAppDeployButton"], .stDeployButton { visibility: hidden; }
+[data-testid="stDecoration"] { display: none; }
+/* Header tetap ada (berisi tombol buka sidebar), cuma dibuat transparan */
+header[data-testid="stHeader"] { background: transparent; }
 .block-container { padding-top: 2rem; padding-bottom: 2rem; }
 
 /* Header */
@@ -110,6 +123,11 @@ html, body, [class*="css"] {
     border-top-left-radius: 4px;
     color: rgba(255,255,255,0.85);
 }
+
+.chat-bubble p { margin: 0 0 0.5rem 0; }
+.chat-bubble p:last-child { margin-bottom: 0; }
+.chat-bubble ul, .chat-bubble ol { margin: 0.25rem 0 0.5rem 1.2rem; padding-left: 0.4rem; }
+.chat-bubble a { color: #E8C97A; }
 
 /* Expander styling */
 .streamlit-expanderHeader {
@@ -244,7 +262,8 @@ with st.sidebar:
             <span style='color: #f4a261;'>●</span> Revenue Agent<br>
             <span style='color: #f4a261;'>●</span> Rating Agent<br>
             <span style='color: #f4a261;'>●</span> Director & Cast<br>
-            <span style='color: #f4a261;'>●</span> Era Agent
+            <span style='color: #f4a261;'>●</span> Era Agent<br>
+            <span style='color: #7aa2f7;'>●</span> Web Search
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -330,19 +349,21 @@ if not st.session_state.messages:
 # ── Render chat history
 for i, msg in enumerate(st.session_state.messages):
     if msg["role"] == "user":
-        st.markdown(f"""
-        <div class='chat-message user'>
-            <div class='chat-avatar avatar-user'>👤</div>
-            <div class='chat-bubble bubble-user'>{msg["content"]}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(
+            "<div class='chat-message user'>"
+            "<div class='chat-avatar avatar-user'>👤</div>"
+            f"<div class='chat-bubble bubble-user'>{html.escape(msg['content'])}</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
     else:
-        st.markdown(f"""
-        <div class='chat-message'>
-            <div class='chat-avatar avatar-bot'>🎬</div>
-            <div class='chat-bubble bubble-bot'>{msg["content"]}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(
+            "<div class='chat-message'>"
+            "<div class='chat-avatar avatar-bot'>🎬</div>"
+            f"<div class='chat-bubble bubble-bot'>{md_to_html(msg['content'])}</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
         # Tool calls expander (hanya untuk pesan terakhir)
         if i == len(st.session_state.messages) - 1 and st.session_state.last_tool_calls:
